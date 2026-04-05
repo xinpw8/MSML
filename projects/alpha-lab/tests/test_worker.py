@@ -81,6 +81,40 @@ class TestWorkerImplementStatusTransition:
         exp = db.get(sample_experiment.id)
         assert exp.status == "checked"
 
+    def test_auto_transition_from_implemented_to_checked(
+        self, worker: Worker, db: ExperimentDB, sample_experiment: Experiment,
+        tmp_workspace: str,
+    ) -> None:
+        """If the worker stopped at implemented, required files should still queue the run."""
+        db.update_status(sample_experiment.id, "implemented")
+        exp_dir = Path(tmp_workspace) / "experiments" / sample_experiment.name
+        exp_dir.mkdir(parents=True)
+        (exp_dir / "strategy.py").write_text("class MyStrategy: pass")
+        (exp_dir / "run_experiment.py").write_text("print('run')")
+
+        worker._ensure_implement_status(sample_experiment)
+
+        exp = db.get(sample_experiment.id)
+        assert exp.status == "checked"
+
+    def test_promotes_implemented_with_results_to_finished(
+        self, worker: Worker, db: ExperimentDB, sample_experiment: Experiment,
+        tmp_workspace: str,
+    ) -> None:
+        """If results already exist, do not send the experiment back through implement."""
+        db.update_status(sample_experiment.id, "implemented")
+        db.set_results(sample_experiment.id, '{"throughput_sps": 123.0}')
+        exp_dir = Path(tmp_workspace) / "experiments" / sample_experiment.name
+        exp_dir.mkdir(parents=True)
+        (exp_dir / "strategy.py").write_text("class MyStrategy: pass")
+        (exp_dir / "run_experiment.py").write_text("print('run')")
+
+        worker._ensure_implement_status(sample_experiment)
+
+        exp = db.get(sample_experiment.id)
+        assert exp.status == "finished"
+        assert exp.finished_at is not None
+
     def test_sets_error_when_files_missing(
         self, worker: Worker, db: ExperimentDB, sample_experiment: Experiment,
         tmp_workspace: str,
@@ -97,13 +131,12 @@ class TestWorkerImplementStatusTransition:
         assert exp.error is not None
         assert "run_experiment.py" in exp.error
 
-    def test_skips_if_already_past_to_implement(
+    def test_skips_if_already_checked(
         self, worker: Worker, db: ExperimentDB, sample_experiment: Experiment,
     ) -> None:
-        """If status is already past to_implement, don't overwrite."""
+        """If status is already checked, don't overwrite."""
         db.update_status(sample_experiment.id, "checked")
         worker._ensure_implement_status(sample_experiment)
-        # Status should still be checked
         assert db.get(sample_experiment.id).status == "checked"
 
     def test_skips_if_error_already_set(
@@ -114,6 +147,22 @@ class TestWorkerImplementStatusTransition:
         worker._ensure_implement_status(sample_experiment)
         exp = db.get(sample_experiment.id)
         assert exp.error == "Agent crashed with OOM"
+
+    def test_promote_implemented_preflight_avoids_reimplementation(
+        self, worker: Worker, db: ExperimentDB, sample_experiment: Experiment,
+        tmp_workspace: str,
+    ) -> None:
+        """A stranded implemented experiment should be promoted before spinning a new agent."""
+        db.update_status(sample_experiment.id, "implemented")
+        exp_dir = Path(tmp_workspace) / "experiments" / sample_experiment.name
+        exp_dir.mkdir(parents=True)
+        (exp_dir / "strategy.py").write_text("class MyStrategy: pass")
+        (exp_dir / "run_experiment.py").write_text("print('run')")
+
+        promoted = worker._promote_implemented_if_ready(sample_experiment)
+
+        assert promoted is True
+        assert db.get(sample_experiment.id).status == "checked"
 
 
 class TestWorkerAnalyzeStatusTransition:

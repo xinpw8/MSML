@@ -225,10 +225,10 @@ class TestDispatcherAssignWorkers:
         assert fin_id in analyze_calls
         assert impl_id in implement_calls
 
-    def test_picks_up_implemented_experiments(
+    def test_picks_up_implemented_experiments_for_recovery(
         self, dispatcher: Dispatcher, db: ExperimentDB,
     ) -> None:
-        """Experiments stuck at 'implemented' should also be picked up."""
+        """Implemented experiments should still be routed back to workers for promotion."""
         exp_id = db.create("stuck_exp", "D", "H", "{}")
         db.update_status(exp_id, "implemented")
 
@@ -243,6 +243,29 @@ class TestDispatcherAssignWorkers:
         dispatcher._assign_workers()
 
         assert exp_id in implement_calls
+
+    def test_reconciles_implemented_results_before_reassigning(
+        self, dispatcher: Dispatcher, db: ExperimentDB,
+    ) -> None:
+        """Implemented experiments with results should be analyzed, not re-implemented."""
+        exp_id = db.create("measured_exp", "D", "H", "{}")
+        db.update_status(exp_id, "implemented")
+        db.set_results(exp_id, '{"throughput_sps": 123.0}')
+
+        for w in dispatcher.workers:
+            w._thread = None
+
+        analyze_calls = []
+        implement_calls = []
+        for w in dispatcher.workers:
+            w.analyze = lambda exp, w=w: analyze_calls.append(exp.id)
+            w.implement = lambda exp, w=w: implement_calls.append(exp.id)
+
+        dispatcher._assign_workers()
+
+        assert db.get(exp_id).status == "finished"
+        assert exp_id in analyze_calls
+        assert exp_id not in implement_calls
 
 
 class TestDispatcherTermination:

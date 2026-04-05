@@ -124,6 +124,36 @@ class Worker:
         if self._agent is not None:
             self._agent.stop()
 
+    def _required_experiment_files(self) -> list[str]:
+        """Return the adapter-defined experiment files required before queueing."""
+        if self.adapter is not None:
+            return self.adapter.experiment.required_files
+        return ["strategy.py", "run_experiment.py"]
+
+    def _required_file_status(self, experiment: Experiment) -> tuple[Path, dict[str, bool]]:
+        """Return the experiment directory and presence map for required files."""
+        exp_dir = Path(self.workspace) / "experiments" / experiment.name
+        file_status = {f: (exp_dir / f).exists() for f in self._required_experiment_files()}
+        return exp_dir, file_status
+
+    def _promote_implemented_if_ready(self, experiment: Experiment) -> bool:
+        """Advance a stranded implemented experiment to checked without re-running the LLM."""
+        current = self.db.get(experiment.id)
+        if current is None or current.status != "implemented" or current.error:
+            return False
+
+        _, file_status = self._required_file_status(experiment)
+        if not all(file_status.values()):
+            return False
+
+        logger.info(
+            "Experiment #%s %s: implemented -> checked (required files already exist)",
+            experiment.id,
+            experiment.name,
+        )
+        self.db.update_status(experiment.id, "checked")
+        return True
+
     def _build_experiment_context(self, experiment: Experiment) -> str:
         """Build extra context describing the experiment."""
         lines = [
@@ -140,6 +170,9 @@ class Worker:
     def _run_implement(self, experiment: Experiment) -> None:
         """Run the implement task."""
         try:
+            if self._promote_implemented_if_ready(experiment):
+                return
+
             extra_context = self._build_experiment_context(experiment)
 
             def prompt_builder(
@@ -208,33 +241,42 @@ class Worker:
                 logger.error(f"release_worker failed: {e}")
 
     def _ensure_implement_status(self, experiment: Experiment) -> None:
-        """Ensure experiment progresses after implement, even if LLM didn't call update_experiment."""
+        """Ensure experiment progresses after implement, even if the LLM stops at implemented."""
         current = self.db.get(experiment.id)
         if current is None:
             return
 
-        # If already past to_implement, LLM did its job
-        if current.status != "to_implement":
+        # Some adapters or old workspace copies may run the evaluation during
+        # implement and write results without advancing the board. In that case
+        # the experiment is already past implementation and should move to
+        # finished so the dispatcher analyzes it instead of re-running it.
+        if current.status == "implemented" and current.results_json:
+            logger.warning(
+                f"Experiment #{experiment.id} {experiment.name}: auto-transitioning "
+                "implemented -> finished (results already recorded)"
+            )
+            self.db.update_status(
+                experiment.id,
+                "finished",
+                finished_at=current.finished_at or time.time(),
+            )
+            return
+
+        # checked and beyond should be left alone
+        if current.status not in {"to_implement", "implemented"}:
             return
 
         # If there's already an error set (agent crashed), don't overwrite it
         if current.error:
             return
 
-        exp_dir = Path(self.workspace) / "experiments" / experiment.name
-
-        # Use adapter-defined required files or defaults
-        required_files = ["strategy.py", "run_experiment.py"]
-        if self.adapter is not None:
-            required_files = self.adapter.experiment.required_files
-
-        file_status = {f: (exp_dir / f).exists() for f in required_files}
+        _, file_status = self._required_file_status(experiment)
         all_present = all(file_status.values())
 
         if all_present:
             logger.warning(
                 f"Experiment #{experiment.id} {experiment.name}: auto-transitioning "
-                f"to_implement → checked (files exist but LLM didn't update status)"
+                f"{current.status} -> checked (required files exist)"
             )
             self.db.update_status(experiment.id, "checked")
         else:

@@ -740,6 +740,7 @@ Return ONLY the JSON array. No explanation."""
         """Assign idle workers to pending tasks. Priority: fix > analyze > implement."""
         # First: release experiments assigned to workers that are no longer busy
         self._release_dead_assignments()
+        self._reconcile_implemented_results()
 
         idle = [w for w in self.workers if not w.busy]
         if not idle:
@@ -804,6 +805,39 @@ Return ONLY the JSON array. No explanation."""
             self._log("assign_worker", worker=worker.worker_id, task="implement",
                        experiment_id=exp.id, experiment_name=exp.name)
             worker.implement(exp)
+
+    def _reconcile_implemented_results(self) -> None:
+        """Promote evaluated experiments that were left in the implemented column.
+
+        This is a recovery path for older runs where an implement worker wrote
+        results but never advanced the kanban state, which otherwise causes the
+        dispatcher to reassign the same experiment forever.
+        """
+        implemented = self.db.list_by_status("implemented")
+        for exp in implemented:
+            if exp.worker_id is not None:
+                continue
+            if not exp.results_json:
+                continue
+            logger.warning(
+                "Experiment #%s %s has results but is still 'implemented' — "
+                "auto-transitioning to finished",
+                exp.id,
+                exp.name,
+            )
+            self._log(
+                "reconcile_status",
+                experiment_id=exp.id,
+                experiment_name=exp.name,
+                prev_status="implemented",
+                status="finished",
+                reason="results_present",
+            )
+            self.db.update_status(
+                exp.id,
+                "finished",
+                finished_at=exp.finished_at or time.time(),
+            )
 
     def _release_dead_assignments(self) -> None:
         """Release experiments assigned to workers that are no longer busy.

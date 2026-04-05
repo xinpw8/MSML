@@ -189,7 +189,7 @@ your patch will be applied and tested:
    - Quick build check: run `build_and_test.py` with the patch
    - If build fails, read the error, fix, and retry (up to 3 attempts)
 
-9. **Update experiment to `implemented`** via `update_experiment`.
+9. **Update experiment to `checked`** via `update_experiment` once the smoke build succeeds and the required files are in place.
 
 10. **Call report_to_user** with:
     - What optimization was applied

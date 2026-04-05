@@ -30,13 +30,23 @@ from alpha_lab.events import (
     ToolCallEvent,
     ToolResultEvent,
 )
-from alpha_lab.pipeline import Pipeline, detect_phase1_complete
+from alpha_lab.pipeline import (
+    Pipeline,
+    detect_phase1_complete,
+    detect_phase2_progress,
+)
 
 logger = logging.getLogger("alpha_lab")
 
 # Module-level JSONL event log file handle + run tag, initialized in run_main()
 _event_log_file = None
 _run_tag = ""
+
+
+def _phase2_ready_for_phase3(workspace: str, adapter: object | None) -> tuple[bool, str]:
+    """Return whether Phase 2 reached a completed state suitable for Phase 3."""
+    state = detect_phase2_progress(workspace, adapter=adapter)
+    return state == "done", state
 
 
 def _log_event(event: AgentEvent) -> None:
@@ -183,6 +193,9 @@ def run_main() -> None:
 
     # Create provider (with optional fallback)
     from alpha_lab.client import get_provider
+    phase2_complete = "phase2" not in config.pipeline.phases
+    phase2_state = "skipped" if phase2_complete else "not_started"
+
     try:
         provider = get_provider(
             provider_name,
@@ -288,6 +301,8 @@ def run_main() -> None:
 
             if not detect_phase1_complete(workspace):
                 logger.error("Cannot run Phase 2: Phase 1 output not found")
+                phase2_complete = False
+                phase2_state = "blocked_no_phase1"
             else:
                 logger.info("Starting Phase 2 pipeline")
                 pipeline = Pipeline(
@@ -298,6 +313,14 @@ def run_main() -> None:
                     adapter=adapter,
                 )
                 pipeline.run_phase2()
+                phase2_complete, phase2_state = _phase2_ready_for_phase3(workspace, adapter)
+                if phase2_complete:
+                    logger.info("Phase 2 complete — Phase 3 eligible")
+                else:
+                    logger.error(
+                        "Phase 2 did not complete successfully (state=%s) — Phase 3 will be skipped",
+                        phase2_state,
+                    )
 
         # Supervisor: review Phase 2
         if "phase2" in config.pipeline.phases:
@@ -308,6 +331,13 @@ def run_main() -> None:
 
         # Phase 3: experiment orchestration
         if "phase3" in config.pipeline.phases:
+            if "phase2" in config.pipeline.phases and not phase2_complete:
+                logger.error(
+                    "Skipping Phase 3 because Phase 2 is incomplete (state=%s)",
+                    phase2_state,
+                )
+                return
+
             from alpha_lab.dispatcher import Dispatcher
             from alpha_lab.experiment_db import ExperimentDB
 
