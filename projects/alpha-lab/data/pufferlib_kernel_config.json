@@ -1,0 +1,26 @@
+{
+  "data_path": "/home/spark-advantage/pufferlib-4.0",
+  "description": "Optimize PufferLib 4.0 CUDA training kernels to maximize samples/second throughput on DGX Spark (NVIDIA GB10, sm_121, 120GB unified memory). The kernels handle PPO loss, MinGRU prefix scan, V-trace advantage, priority replay, action sampling, and other RL training operations. Target: measurable SPS improvement on breakout environment training.",
+  "target": "throughput_sps",
+  "provider": "anthropic",
+  "model": "claude-sonnet-4-20250514",
+  "reasoning_effort": "medium",
+  "domain": "pufferlib_kernels",
+  "pipeline": {
+    "phases": ["phase0", "phase1", "phase2", "phase3"],
+    "max_fix_iterations": 3,
+    "phase3": {
+      "executor": "local",
+      "max_experiments": 20,
+      "worker_count": 2,
+      "gpu_ids": [0],
+      "max_per_gpu": 1,
+      "time_limit_seconds": 7200,
+      "cpu_enabled": false,
+      "cpu_max_parallel": 0,
+      "strategist_interval": 600,
+      "report_interval": 5,
+      "convergence_threshold": 15
+    }
+  }
+}

@@ -129,6 +129,20 @@ GPT-4.1-mini + web_search_preview does the search
 Results returned to Claude as tool output
 ```
 
+### Local CLI backend
+
+Uses the locally installed agent CLI in non-interactive JSON mode.
+
+```json
+{
+  "provider": "local_cli",
+  "model": "gpt-5.4",
+  "reasoning_effort": "xhigh"
+}
+```
+
+Set `ALPHA_LAB_LOCAL_AGENT_CMD` only if the default command is not on `PATH`. Alpha Lab runs this backend from the workspace directory and lets the local CLI handle its own tool loop.
+
 ### GitHub Models
 
 Uses GitHub Models chat completions with a GitHub PAT that has `models:read` permission.
@@ -144,7 +158,7 @@ Set `GITHUB_MODELS_TOKEN` (or `GH_TOKEN` / `GITHUB_TOKEN`) to a PAT with `models
 
 GitHub Models does not expose the OpenAI Responses API, so Alpha Lab uses a dedicated chat-completions provider for this backend. Native built-in web search is not available here. If `OPENAI_API_KEY` is also configured, Alpha Lab can still proxy the `web_search` tool through OpenAI; otherwise the GitHub Models provider simply omits web search from the tool list.
 
-**How the provider abstraction works:** All LLM calls go through a `Provider` protocol (`provider.py`). `OpenAIProvider` wraps the Responses API, `AnthropicProvider` wraps the Anthropic Messages API, and `GitHubModelsProvider` wraps GitHub Models chat completions. The agent loop, context manager, pipeline, and all other components are provider-agnostic — they call `provider.stream_response()`, `provider.complete()`, etc. without knowing which backend is running. Tool schemas are written in OpenAI format and the Anthropic/GitHub Models providers translate them to their backend-specific tool format as needed.
+**How the provider abstraction works:** All LLM calls go through a `Provider` protocol (`provider.py`). `OpenAIProvider` wraps the Responses API, `AnthropicProvider` wraps the Anthropic Messages API, `GitHubModelsProvider` wraps GitHub Models chat completions, and `LocalCLIProvider` shells out to the local CLI backend. The agent loop, context manager, pipeline, and all other components are provider-agnostic — they call `provider.stream_response()`, `provider.complete()`, etc. without knowing which backend is running. Tool schemas are written in OpenAI format; the non-OpenAI providers adapt them to their backend-specific execution model as needed.
 
 ---
 

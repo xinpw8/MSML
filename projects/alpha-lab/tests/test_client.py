@@ -12,11 +12,14 @@ from alpha_lab.client import (
     resolve_provider_api_key,
 )
 from alpha_lab.provider_github_models import GitHubModelsProvider
+from alpha_lab.provider_local_cli import LocalCLIProvider
+from alpha_lab.provider_openrouter import OpenRouterProvider
 
 
 def test_normalize_provider_name() -> None:
     assert normalize_provider_name("github") == "github_models"
     assert normalize_provider_name("github_models") == "github_models"
+    assert normalize_provider_name("copilot") == "local_cli"
     assert normalize_provider_name("openai") == "openai"
 
 
@@ -68,3 +71,27 @@ def test_get_provider_returns_github_models_provider(
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     provider = get_provider("github_models")
     assert isinstance(provider, GitHubModelsProvider)
+
+
+def test_get_provider_returns_local_cli_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALPHA_LAB_LOCAL_AGENT_CMD", "python3")
+    provider = get_provider("local_cli", working_directory="/tmp")
+    assert isinstance(provider, LocalCLIProvider)
+
+
+def test_get_provider_attaches_openrouter_fallback_to_local_cli(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ALPHA_LAB_LOCAL_AGENT_CMD", "python3")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-key")
+    provider = get_provider(
+        "local_cli",
+        fallback_provider_name="openrouter",
+        fallback_model="qwen/qwen3.6-plus:free",
+        working_directory="/tmp",
+    )
+    assert isinstance(provider, LocalCLIProvider)
+    assert isinstance(provider._fallback_provider, OpenRouterProvider)  # type: ignore[attr-defined]
+    assert provider._fallback_model == "qwen/qwen3.6-plus:free"  # type: ignore[attr-defined]

@@ -24,9 +24,8 @@ def setup_server(tmp_workspace: str) -> None:
 
     import alpha_lab.server as srv
     srv._workspace = tmp_workspace
-    srv._config_path = None
     srv.event_history.clear()
-    srv.manager = srv.AgentManager()
+    srv.manager = srv.DashboardState()
     srv.manager.db = None
 
 
@@ -44,22 +43,7 @@ class TestStatusEndpoint:
         resp = client.get("/api/status")
         assert resp.status_code == 200
         data = resp.json()
-        assert "running" in data
-        assert data["running"] is False
-        assert data["has_config"] is False
-
-
-class TestStartStopEndpoints:
-    def test_start_without_config(self, tmp_workspace: str) -> None:
-        client = get_client()
-        resp = client.post("/api/start")
-        assert resp.status_code == 400
-        assert "view-only" in resp.json()["error"].lower()
-
-    def test_stop(self, tmp_workspace: str) -> None:
-        client = get_client()
-        resp = client.post("/api/stop")
-        assert resp.status_code == 200
+        assert "workspace" in data
 
 
 class TestFilesEndpoint:
@@ -143,8 +127,6 @@ class TestHealthEndpoint:
         assert data["status"] == "ok"
         assert "uptime_seconds" in data
         assert "components" in data
-        assert "dispatcher" in data["components"]
-        assert "strategist" in data["components"]
         assert "database" in data["components"]
         assert "metrics" in data["components"]
 

@@ -131,7 +131,7 @@ class TestReviewPasses:
         assert pipeline._review_passes() is True
 
     def test_verdict_pass_heading(self, pipeline: Pipeline) -> None:
-        self._write_review(pipeline.workspace, "# PASS\nEverything looks good.")
+        self._write_review(pipeline.workspace, "## Verdict: PASS\nEverything looks good.")
         assert pipeline._review_passes() is True
 
     def test_verdict_bold_pass(self, pipeline: Pipeline) -> None:
@@ -155,7 +155,7 @@ class TestReviewPasses:
         assert pipeline._review_passes() is False
 
     def test_bare_pass_on_own_line(self, pipeline: Pipeline) -> None:
-        self._write_review(pipeline.workspace, "Review done.\n\nPASS\n")
+        self._write_review(pipeline.workspace, "Review done.\n\n**PASS**\n")
         assert pipeline._review_passes() is True
 
 

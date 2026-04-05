@@ -187,7 +187,7 @@ def parse_args() -> argparse.Namespace:
         "--provider",
         type=str,
         default="openai",
-        choices=["openai", "anthropic", "github_models"],
+        choices=["openai", "anthropic", "github_models", "local_cli"],
         help="LLM provider (default: openai)",
     )
     parser.add_argument(
@@ -240,7 +240,7 @@ def main() -> None:
     # Initialize components
     console = Console()
     try:
-        provider = get_provider(args.provider)
+        provider = get_provider(args.provider, working_directory=args.workspace)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)

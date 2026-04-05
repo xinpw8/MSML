@@ -132,7 +132,13 @@ python data/generate_synthetic.py
 python run.py --config data/demo_exchange_single_gpu.json --workspace ./workspace_demo
 ```
 
-**Single GPU, GitHub-backed GPT** (persistent PAT-backed local testing):
+**Single GPU, local GPT-5.4/xhigh** (persistent local CLI-backed testing):
+```bash
+python data/generate_synthetic.py
+python run.py --config data/demo_exchange_single_gpu_local_cli.json --workspace ./workspace_demo_local
+```
+
+**Single GPU, GitHub-backed GPT** (PAT-backed fallback path):
 ```bash
 python data/generate_synthetic.py
 python run.py --config data/demo_exchange_single_gpu_github_models.json --workspace ./workspace_demo_github
@@ -144,7 +150,7 @@ python data/generate_synthetic.py
 python run.py --config data/demo_exchange_config.json --workspace ./workspace_demo
 ```
 
-All three run the full pipeline autonomously:
+All five run the full pipeline autonomously:
 - **Phase 0**: Customize the domain adapter for your data (~5 min)
 - **Phase 1**: Explore the dataset, write scripts, generate plots, build a report (~30-90 min)
 - **Phase 2**: Build an evaluation framework with tests (~20-60 min)
@@ -225,6 +231,31 @@ Change `provider` and `model` in any config:
 
 Requires ANTHROPIC_API_KEY in your `.env`.
 
+### Using the local CLI backend for persistent GPT-5.4 runs
+
+Use the dedicated local CLI provider when you want the locally configured GPT backend instead of a direct API key:
+
+```json
+{
+  "provider": "local_cli",
+  "model": "gpt-5.4",
+  "reasoning_effort": "xhigh"
+}
+```
+
+This backend shells out to the local agent CLI command (default: `copilot`) in non-interactive JSON mode and runs it from the AlphaLab workspace directory. If the command is not on `PATH`, set `ALPHA_LAB_LOCAL_AGENT_CMD` in your `.env`.
+
+For a ready-to-run local config, use `data/demo_exchange_single_gpu_local_cli.json`.
+
+To keep a backup path ready, add:
+
+```json
+{
+  "fallback_provider": "openrouter",
+  "fallback_model": "qwen/qwen3.6-plus:free"
+}
+```
+
 ### Using GitHub Models for persistent local testing
 
 Use the dedicated provider and a GitHub PAT with `models:read` permission:
@@ -298,7 +329,7 @@ The key settings to adjust for your hardware:
 
 **Domain options:** `""` for time series (default), `"cuda_kernel"`, `"nanogpt"`, `"llm_speedrun"`, or any free-text description to generate a custom adapter from scratch.
 
-**Provider options:** `"openai"` (GPT-5.2) or `"anthropic"` (Claude). Set the corresponding API key in `.env`.
+**Provider options:** `"openai"`, `"anthropic"`, `"github_models"`, `"local_cli"`, or `"openrouter"`. Set the corresponding credential or local CLI command in `.env`.
 
 ---
 

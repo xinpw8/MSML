@@ -1,0 +1,32 @@
+{
+  "domain_name": "pufferlib_kernels",
+  "domain_description": "PufferLib 4.0 CUDA kernel optimization -- maximize training throughput (samples/second) by optimizing the custom CUDA training kernels that form the critical path of PPO reinforcement learning on DGX Spark (sm_121, 120GB unified memory)",
+  "phase2_framework_description": "kernel profiling and correctness harness that builds modified kernels against the PufferLib extension, validates numerical correctness vs reference implementation, and measures throughput improvement",
+  "phase2_review_file": "review.md",
+  "metric": {
+    "primary_metric": "throughput_sps",
+    "direction": "maximize",
+    "extract_key": "throughput_sps",
+    "display_name": "Training Throughput (Samples/sec)",
+    "secondary_metrics": [
+      "kernel_speedup",
+      "numerical_correct",
+      "train_time_ms",
+      "rollout_time_ms",
+      "peak_gpu_mem_gb"
+    ]
+  },
+  "experiment": {
+    "required_files": ["kernel_patch.cu", "run_experiment.py"],
+    "entry_point": "run_experiment.py",
+    "results_dir": "results",
+    "results_file": "metrics.json",
+    "framework_dir": "harness",
+    "framework_files": [
+      "build_and_test.py",
+      "profile_runner.py",
+      "correctness_checker.py",
+      "baseline_metrics.json"
+    ]
+  }
+}

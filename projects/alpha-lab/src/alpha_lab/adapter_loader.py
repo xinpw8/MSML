@@ -28,7 +28,7 @@ logger = logging.getLogger("alpha_lab.adapter_loader")
 _BUILTINS_DIR = Path(__file__).parent / "adapters"
 
 # Known built-in adapter names
-BUILTIN_ADAPTERS = ["time_series", "cuda_kernel", "nanogpt", "llm_speedrun"]
+BUILTIN_ADAPTERS = ["time_series", "cuda_kernel", "nanogpt", "llm_speedrun", "pufferlib_kernels"]
 
 
 def load_adapter(adapter_dir: str | Path) -> DomainAdapter:

@@ -79,8 +79,10 @@ class TaskConfig:
     target: str = ""
     reasoning_effort: str = "low"
     model: str = "gpt-5.2"
-    provider: str = "openai"  # "openai", "anthropic", or "github_models"
+    provider: str = "openai"  # "openai", "anthropic", "github_models", "local_cli", or "openrouter"
     domain: str = ""  # "time_series", "cuda_kernel", "nanogpt", or free-text for Phase 0
+    fallback_provider: str = ""  # fallback provider if primary fails (e.g. "openrouter")
+    fallback_model: str = ""  # model for fallback provider (e.g. "qwen/qwen3.6-plus:free")
     pipeline: PipelineConfig = field(default_factory=PipelineConfig)
 
     def resolve_data_path(self, base_dir: str | Path) -> str:

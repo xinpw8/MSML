@@ -181,10 +181,15 @@ def run_main() -> None:
     logger.info(f"Workspace: {workspace}")
     logger.info(f"Provider: {provider_name}")
 
-    # Create provider
+    # Create provider (with optional fallback)
     from alpha_lab.client import get_provider
     try:
-        provider = get_provider(provider_name)
+        provider = get_provider(
+            provider_name,
+            fallback_provider_name=config.fallback_provider,
+            fallback_model=config.fallback_model,
+            working_directory=workspace,
+        )
     except ValueError as e:
         logger.error(str(e))
         sys.exit(1)
@@ -381,7 +386,7 @@ def run_main() -> None:
                 cpu_executor.cleanup_all()
             except Exception as e:
                 logger.warning("Failed to cleanup CPU executor: %s", e)
-        if hasattr(provider, 'openai_client'):
+        if hasattr(provider, 'openai_client') and provider.openai_client is not None:
             try:
                 provider.openai_client.close()
             except Exception as e:

@@ -19,7 +19,10 @@ import logging
 from collections.abc import Iterator
 from typing import Any
 
-from openai import OpenAI
+try:
+    from openai import OpenAI
+except ImportError:
+    OpenAI = None  # type: ignore[assignment,misc]
 
 from alpha_lab.provider import Provider, Response, StreamEvent, ToolCall
 
@@ -32,6 +35,37 @@ THINKING_BUDGETS = {
     "high": 32000,
 }
 
+# Models that support extended thinking (prefix match)
+_THINKING_MODEL_PREFIXES = (
+    "claude-sonnet-4",
+    "claude-opus-4",
+    "claude-3-7",
+    "claude-3-6",
+    "claude-3-5-sonnet",
+)
+
+# Models with limited max_tokens (prefix -> max output tokens)
+_MODEL_MAX_TOKENS: dict[str, int] = {
+    "claude-3-haiku": 4096,
+    "claude-3-opus": 4096,
+    "claude-3-sonnet": 4096,
+}
+
+_DEFAULT_MAX_TOKENS = 16384
+
+
+def _model_supports_thinking(model: str) -> bool:
+    """Return True if the model supports extended thinking."""
+    return any(model.startswith(prefix) for prefix in _THINKING_MODEL_PREFIXES)
+
+
+def _get_max_tokens(model: str) -> int:
+    """Return the appropriate max_tokens for the model."""
+    for prefix, limit in _MODEL_MAX_TOKENS.items():
+        if model.startswith(prefix):
+            return limit
+    return _DEFAULT_MAX_TOKENS
+
 # Web search tool schema in OpenAI format (matched in _translate_tools)
 WEB_SEARCH_OPENAI_TYPE = "web_search_preview"
 
@@ -39,13 +73,13 @@ WEB_SEARCH_OPENAI_TYPE = "web_search_preview"
 class AnthropicProvider:
     """Provider backed by the Anthropic Messages API."""
 
-    def __init__(self, anthropic_client: Any, openai_client: OpenAI) -> None:
+    def __init__(self, anthropic_client: Any, openai_client: Any | None = None) -> None:
         self._anthropic = anthropic_client
         self._openai = openai_client
 
     @property
-    def openai_client(self) -> OpenAI:
-        """Expose the OpenAI client (used for web search proxy and summarization)."""
+    def openai_client(self) -> Any | None:
+        """Expose the OpenAI client (used for web search proxy, optional)."""
         return self._openai
 
     # ------------------------------------------------------------------
@@ -69,23 +103,26 @@ class AnthropicProvider:
         messages = self._normalize_history(history)
 
         # Build request kwargs
+        base_max_tokens = _get_max_tokens(model)
         kwargs: dict[str, Any] = {
             "model": model,
             "system": system,
             "messages": messages,
-            "max_tokens": 16384,
+            "max_tokens": base_max_tokens,
         }
         if anthropic_tools:
             kwargs["tools"] = anthropic_tools
 
-        # Extended thinking
-        if reasoning_effort in THINKING_BUDGETS:
+        # Extended thinking (only for models that support it)
+        if reasoning_effort in THINKING_BUDGETS and _model_supports_thinking(model):
             kwargs["thinking"] = {
                 "type": "enabled",
                 "budget_tokens": THINKING_BUDGETS[reasoning_effort],
             }
             # With thinking enabled, need higher max_tokens
-            kwargs["max_tokens"] = THINKING_BUDGETS[reasoning_effort] + 16384
+            kwargs["max_tokens"] = THINKING_BUDGETS[reasoning_effort] + base_max_tokens
+        elif reasoning_effort in THINKING_BUDGETS:
+            logger.debug("Skipping extended thinking: %s does not support it", model)
 
         # Stream the response
         text_chunks: list[str] = []
@@ -176,18 +213,18 @@ class AnthropicProvider:
         messages: list[dict[str, Any]],
         max_tokens: int = 4000,
     ) -> str:
-        """Non-streaming completion.
-
-        Uses the OpenAI client for summarization (cheap, GPT-based) to avoid
-        consuming Claude quota on utility tasks.
-        """
-        chat_messages = [{"role": "system", "content": system}] + messages
-        response = self._openai.chat.completions.create(
+        """Non-streaming completion using Anthropic Messages API natively."""
+        response = self._anthropic.messages.create(
             model=model,
-            messages=chat_messages,
+            system=system,
+            messages=messages,
             max_tokens=max_tokens,
         )
-        return response.choices[0].message.content or ""
+        text_parts = []
+        for block in response.content:
+            if hasattr(block, 'text'):
+                text_parts.append(block.text)
+        return "".join(text_parts) or ""
 
     # ------------------------------------------------------------------
     # History helpers

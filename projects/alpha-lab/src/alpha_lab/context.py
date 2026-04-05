@@ -72,7 +72,7 @@ def load_learnings(workspace: str) -> str | None:
     return None
 
 
-def summarize_learnings(provider: Any, learnings: str, model: str = "gpt-4o-mini") -> str:
+def summarize_learnings(provider: Any, learnings: str, model: str = "claude-haiku-4-5-20251001") -> str:
     """Summarize learnings.md if it's gotten too long."""
     try:
         return provider.complete(
@@ -163,7 +163,7 @@ class ContextManager:
         agent_desc = self.domain_description or "quant research"
         try:
             self.summary = self.provider.complete(
-                model="gpt-4o-mini",
+                model=self.model,
                 system=(
                     f"Summarize this conversation between a {agent_desc} "
                     "agent and a user. Preserve: key findings, data "
@@ -201,7 +201,7 @@ class ContextManager:
 
         token_count = count_tokens(learnings)
         if token_count > LEARNINGS_SUMMARY_THRESHOLD:
-            learnings = summarize_learnings(self.provider, learnings)
+            learnings = summarize_learnings(self.provider, learnings, model=self.model)
             # Write summarized version back
             path = Path(self.workspace) / "learnings.md"
             path.write_text(learnings)

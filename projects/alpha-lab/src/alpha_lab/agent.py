@@ -420,9 +420,82 @@ class AgentLoop:
                     self.emit(ErrorEvent(
                         message=f"API error after {MAX_RETRIES} retries: {e}",
                     ))
-                    return None
+                    # Try fallback provider if available
+                    return self._try_fallback(instructions)
 
         return None
+
+    def _try_fallback(self, instructions: str) -> Any | None:
+        """Attempt a single call via the fallback provider (if configured).
+
+        The fallback provider and model are stored as attributes on the
+        primary provider by ``client.get_provider()``. On success, the
+        agent permanently swaps to the fallback for the rest of the
+        conversation.
+
+        NOTE: history format must be compatible between primary and fallback.
+        This works when both use chat-completions format (e.g. GitHub Models
+        and OpenRouter). Cross-format fallback (e.g. OpenAI Responses API to
+        chat-completions) will likely fail.
+        """
+        fallback = getattr(self.provider, "_fallback_provider", None)
+        fallback_model = getattr(self.provider, "_fallback_model", "")
+        if fallback is None:
+            return None
+
+        self.emit(StatusEvent(
+            status="thinking",
+            detail=f"Primary model failed. Falling back to {fallback_model}...",
+        ))
+        logger.info("Trying fallback provider (model: %s)", fallback_model)
+
+        try:
+            full_text = ""
+            response = None
+
+            for event in fallback.stream_response(
+                model=fallback_model,
+                system=instructions,
+                history=self._input_history,
+                tools=self.tools,
+                reasoning_effort=self.reasoning_effort,
+            ):
+                if self._stop_requested:
+                    return None
+
+                if event.type == "text_delta":
+                    full_text += event.delta
+                    self.emit(AgentTextEvent(
+                        delta=event.delta,
+                        full_text=full_text,
+                    ))
+                elif event.type == "done":
+                    response = event.response
+
+            if response is not None:
+                self.emit(ApiResponseEvent(
+                    response_id=response.id,
+                    output=response.raw_output_items,
+                    usage={
+                        "input_tokens": response.input_tokens,
+                        "output_tokens": response.output_tokens,
+                    },
+                ))
+                # Permanently swap to fallback for the rest of the conversation
+                logger.info(
+                    "Fallback succeeded -- switching to %s for remaining calls",
+                    fallback_model,
+                )
+                self.provider = fallback
+                self.model = fallback_model
+
+            return response
+
+        except Exception as e2:
+            self.emit(ErrorEvent(
+                message=f"Fallback provider also failed: {e2}",
+            ))
+            return None
 
     def _handle_tool_calls(
         self, tool_calls: list[ToolCall]

@@ -1,0 +1,26 @@
+{
+  "data_path": "data/exchange_rates.csv",
+  "description": "Demo run on DGX Spark to validate alpha-lab pipeline",
+  "target": "USD/EUR",
+  "provider": "anthropic",
+  "model": "claude-sonnet-4-20250514",
+  "reasoning_effort": "low",
+  "domain": "time_series",
+  "pipeline": {
+    "phases": ["phase0", "phase1", "phase2", "phase3"],
+    "max_fix_iterations": 3,
+    "phase3": {
+      "executor": "local",
+      "max_experiments": 10,
+      "worker_count": 2,
+      "gpu_ids": [0],
+      "max_per_gpu": 1,
+      "time_limit_seconds": 3600,
+      "cpu_enabled": true,
+      "cpu_max_parallel": 4,
+      "strategist_interval": 300,
+      "report_interval": 5,
+      "convergence_threshold": 8
+    }
+  }
+}

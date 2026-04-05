@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Alpha Lab is an autonomous research agent that explores datasets, generates analysis scripts, builds evaluation frameworks, and runs GPU-scale experiments — all without human intervention.
 
-**Current state:** Full 4-phase pipeline (Phase 0 → 1 → 2 → 3) with local GPU executor. Supports OpenAI, Anthropic Claude (via Anthropic API), and GitHub Models. Domain-agnostic via adapter system — ships with built-in adapters for time series prediction, CUDA kernel optimization, and NanoGPT speed competition.
+**Current state:** Full 4-phase pipeline (Phase 0 → 1 → 2 → 3) with local GPU executor. Supports OpenAI, Anthropic Claude (via Anthropic API), GitHub Models, a local CLI backend, and OpenRouter. Domain-agnostic via adapter system — ships with built-in adapters for time series prediction, CUDA kernel optimization, and NanoGPT speed competition.
 
 ## Commands
 
@@ -17,7 +17,10 @@ python run.py --config data/exchange_config.json --workspace ./workspace
 # Run the full pipeline (headless) — Claude via Anthropic API
 python run.py --config data/demo_exchange_config.json --workspace ./workspace_claude
 
-# Run the full pipeline (headless) — GitHub-backed GPT local test path
+# Run the full pipeline (headless) — local GPT-5.4/xhigh test path
+python run.py --config data/demo_exchange_single_gpu_local_cli.json --workspace ./workspace_local
+
+# Run the full pipeline (headless) — GitHub-backed GPT fallback path
 python run.py --config data/demo_exchange_single_gpu_github_models.json --workspace ./workspace_github
 
 # Run with a specific domain (copies built-in, then customizes via LLM)
@@ -66,13 +69,15 @@ Meta-agent that monitors pipeline phases and can patch the adapter:
 - `review_phase2()` — after Phase 2: checks framework, tests, review verdict
 - `phase3_health_check()` — during Phase 3: triggered when error rate > 40%, diagnoses systemic issues and patches adapter files (with git checkpoint)
 
-### Provider System (`provider.py`, `provider_openai.py`, `provider_anthropic.py`, `provider_github_models.py`)
-All LLM calls go through the `Provider` protocol. Three implementations:
+### Provider System (`provider.py`, `provider_openai.py`, `provider_anthropic.py`, `provider_github_models.py`, `provider_local_cli.py`, `provider_openrouter.py`)
+All LLM calls go through the `Provider` protocol. Five implementations:
 - **OpenAIProvider**: Wraps OpenAI Responses API. Built-in `web_search_preview`.
 - **AnthropicProvider**: Wraps Anthropic Messages API (Claude). Translates tool schemas from OpenAI format. Web search proxied through GPT when an OpenAI key is available.
 - **GitHubModelsProvider**: Wraps GitHub Models chat completions using a GitHub PAT with `models:read`. Web search is omitted unless an OpenAI key is also present for proxying.
+- **LocalCLIProvider**: Shells out to the locally installed CLI backend, runs in the workspace directory, and synthesizes `report_to_user` completion for the existing agent loop.
+- **OpenRouterProvider**: Wraps OpenRouter's OpenAI-compatible chat completions. Supports all OpenRouter models including free-tier (e.g. `qwen/qwen3.6-plus:free`). Subclasses GitHubModelsProvider.
 
-The `get_provider()` factory in `client.py` returns the right provider based on config.
+The `get_provider()` factory in `client.py` returns the right provider based on config. Supports optional `fallback_provider_name`/`fallback_model` to attach a fallback that kicks in when the primary exhausts retries.
 
 ### Agent Loop (`agent.py`)
 Provider-agnostic iterative loop: call `provider.stream_response()` → collect text + tool calls → dispatch tools → feed results back via `provider.build_tool_result_items()`. Conversation history tracked locally in `_input_history`. Accepts optional `adapter` param, passed to `execute_tool()`. Continues until `report_to_user` is called or `ask_user` returns control.
@@ -81,6 +86,8 @@ Provider-agnostic iterative loop: call `provider.stream_response()` → collect 
 Factory for providers:
 - **OpenAI**: Standard OpenAI API with `OPENAI_API_KEY`
 - **Anthropic**: Anthropic Messages API with `ANTHROPIC_API_KEY`
+- **OpenRouter**: OpenAI-compatible via `OPENROUTER_API_KEY`
+- **Local CLI**: shells out to the local agent CLI command (defaults to `copilot`, override with `ALPHA_LAB_LOCAL_AGENT_CMD`)
 - **GitHub Models**: GitHub Models chat completions with `GITHUB_MODELS_TOKEN` (or `GH_TOKEN` / `GITHUB_TOKEN`)
 
 ### Local GPU Executor (`local_gpu.py`)
@@ -109,7 +116,7 @@ Instructs the agent to work autonomously through structured phases. When an adap
 - Domain adapter abstracts time_series vs cuda_kernel vs nanogpt vs custom — prompts, metrics, and file structure all parameterized
 - ZDR mode: local history tracking, no server-side conversation storage
 - All shell commands run in workspace directory via `subprocess.run`
-- Default model: `gpt-5.2` (OpenAI), `us.anthropic.claude-sonnet-4-20250514` (Anthropic), or `openai/gpt-5` (GitHub Models)
+- Default model: `gpt-5.2` (OpenAI), `us.anthropic.claude-sonnet-4-20250514` (Anthropic), `gpt-5.4` (local CLI sample), `openai/gpt-5` (GitHub Models), or `qwen/qwen3.6-plus:free` (OpenRouter)
 - Python executable configurable via `ALPHALAB_PYTHON` env var or `python_executable` config field
 - Convergence direction: `maximize` domains track `> best`, `minimize` domains track `< best`
 
@@ -135,6 +142,8 @@ JSON config (YAML also supported if pyyaml installed):
   "model": "gpt-5.2",
   "reasoning_effort": "low",
   "domain": "",
+  "fallback_provider": "",
+  "fallback_model": "",
   "pipeline": {
     "phases": ["phase1", "phase2", "phase3"],
     "phase3": {
@@ -159,4 +168,13 @@ JSON config (YAML also supported if pyyaml installed):
 - `""` (empty) — uses adapter's primary_metric (recommended)
 - Any string — overrides the adapter's metric for convergence tracking
 
+### Provider + fallback
 Set `"provider": "anthropic"` and `"model": "us.anthropic.claude-sonnet-4-20250514"` for Claude.
+Set `"provider": "openrouter"` and `"model": "qwen/qwen3.6-plus:free"` for OpenRouter (free Qwen3.6 Plus).
+
+To use a fallback when the primary provider fails:
+```json
+"fallback_provider": "openrouter",
+"fallback_model": "qwen/qwen3.6-plus:free"
+```
+When the primary exhausts retries, the agent transparently switches to the fallback for the rest of the conversation. Both providers must use compatible history formats (e.g. GitHub Models + OpenRouter both use chat completions).

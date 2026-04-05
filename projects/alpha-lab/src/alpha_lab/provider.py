@@ -85,7 +85,7 @@ class Provider(Protocol):
             Tool schemas in the OpenAI Responses API format (the provider
             translates them as needed).
         reasoning_effort : str
-            One of "none", "low", "medium", "high".
+            One of "none", "low", "medium", "high", or "xhigh".
         """
         ...
 
