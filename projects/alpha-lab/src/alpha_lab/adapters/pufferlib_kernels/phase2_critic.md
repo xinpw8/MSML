@@ -23,14 +23,22 @@ to `harness/review.md`.
   kernel functions? Does it handle multi-line kernel signatures? Does it preserve
   the `#ifndef PUFFERLIB_KERNELS_CU` header guard and all includes?
 
-- **Symbol verification**: After rebuilding, does it verify that ALL expected
-  functions are present in `pufferlib._C`? The full list:
-  - `mingru_gate`
-  - `sample_logits`
-  - `prio_replay_cuda`
-  - `train_select_and_copy_cuda`
-  - `puff_advantage_cuda`
-  - Plus the autograd classes: PrefixScan, LogCumsumExp, PPOLoss, FCMax
+- **Symbol verification**: After rebuilding, does it verify the complete
+  expected callable/registered surface of the extension, matching the actual
+  binding model in `pufferlib/extensions/bindings.cpp`?
+  - Direct `pufferlib._C` / pybind attributes that should remain importable:
+    `mingru_gate`, `sample_logits`, `logcumsumexp_cuda`, `fc_max`, `fc_max_cpp`,
+    plus the training/runtime helpers exposed there
+  - Torch-registered ops that should remain available through `torch.ops`:
+    `pufferlib.compute_puff_advantage`, `_C.mingru_gate`, `_C.fc_max`
+  - Native-only compiled symbols / autograd internals that should still be
+    present in the built `.so` even if they are not direct Python attributes:
+    `prio_replay_cuda`, `train_select_and_copy_cuda`,
+    `pufferlib::puff_advantage_cuda`, `PrefixScan`, `LogCumsumExp`,
+    `PPOLoss`, `FCMax`
+  - Do **not** require every one of those names to appear as a direct
+    `pufferlib._C` attribute if the actual extension exposes it via
+    `torch.ops` or internal native symbols instead.
 
 - **SPS measurement stability**: Are multiple training runs used? Is the first
   run discarded (warmup)? Is median or mean used? Are enough timesteps run for
@@ -107,6 +115,9 @@ to `harness/review.md`.
    - `allclose` or `max_diff` -- verify correctness methodology
    - `cudagraphs` or `cuda_graph` -- verify graph compatibility testing
    - `try` / `finally` -- verify cleanup safety
+   - `PYBIND11_MODULE` / `TORCH_LIBRARY` in the source tree -- verify the review
+     matches PufferLib's real binding/export surface instead of assuming every
+     kernel helper is a direct module attribute
 3. Check that `build_and_test.py` handles the full lifecycle:
    backup -> patch -> build -> verify -> profile -> restore
 4. Check that `correctness_checker.py` covers all 16 kernels
