@@ -187,7 +187,7 @@ def parse_args() -> argparse.Namespace:
         "--provider",
         type=str,
         default="openai",
-        choices=["openai", "anthropic"],
+        choices=["openai", "anthropic", "github_models"],
         help="LLM provider (default: openai)",
     )
     parser.add_argument(
@@ -235,20 +235,15 @@ def main() -> None:
     """Main entry point for alpha-lab CLI."""
     args = parse_args()
 
-    # Check for API key
     from alpha_lab.client import get_provider
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key and args.provider == "openai":
-        print(
-            "Error: OPENAI_API_KEY environment variable not set.\n"
-            "Set it with: export OPENAI_API_KEY=your-key-here",
-            file=sys.stderr,
-        )
-        sys.exit(1)
 
     # Initialize components
     console = Console()
-    provider = get_provider(args.provider, api_key=api_key)
+    try:
+        provider = get_provider(args.provider)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
     prompt_session: PromptSession = PromptSession(history=InMemoryHistory())
 
     # Print banner

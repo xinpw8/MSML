@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Alpha Lab is an autonomous research agent that explores datasets, generates analysis scripts, builds evaluation frameworks, and runs GPU-scale experiments — all without human intervention.
 
-**Current state:** Full 4-phase pipeline (Phase 0 → 1 → 2 → 3) with local GPU executor. Supports OpenAI and Anthropic Claude (via Anthropic API). Domain-agnostic via adapter system — ships with built-in adapters for time series prediction, CUDA kernel optimization, and NanoGPT speed competition.
+**Current state:** Full 4-phase pipeline (Phase 0 → 1 → 2 → 3) with local GPU executor. Supports OpenAI, Anthropic Claude (via Anthropic API), and GitHub Models. Domain-agnostic via adapter system — ships with built-in adapters for time series prediction, CUDA kernel optimization, and NanoGPT speed competition.
 
 ## Commands
 
@@ -16,6 +16,9 @@ python run.py --config data/exchange_config.json --workspace ./workspace
 
 # Run the full pipeline (headless) — Claude via Anthropic API
 python run.py --config data/demo_exchange_config.json --workspace ./workspace_claude
+
+# Run the full pipeline (headless) — GitHub-backed GPT local test path
+python run.py --config data/demo_exchange_single_gpu_github_models.json --workspace ./workspace_github
 
 # Run with a specific domain (copies built-in, then customizes via LLM)
 # Set "domain": "cuda_kernel" or "domain": "nanogpt" in config JSON
@@ -63,10 +66,11 @@ Meta-agent that monitors pipeline phases and can patch the adapter:
 - `review_phase2()` — after Phase 2: checks framework, tests, review verdict
 - `phase3_health_check()` — during Phase 3: triggered when error rate > 40%, diagnoses systemic issues and patches adapter files (with git checkpoint)
 
-### Provider System (`provider.py`, `provider_openai.py`, `provider_anthropic.py`)
-All LLM calls go through the `Provider` protocol. Two implementations:
+### Provider System (`provider.py`, `provider_openai.py`, `provider_anthropic.py`, `provider_github_models.py`)
+All LLM calls go through the `Provider` protocol. Three implementations:
 - **OpenAIProvider**: Wraps OpenAI Responses API. Built-in `web_search_preview`.
-- **AnthropicProvider: Wraps Anthropic Messages API (Claude). Translates tool schemas from OpenAI format. Web search proxied through GPT.
+- **AnthropicProvider**: Wraps Anthropic Messages API (Claude). Translates tool schemas from OpenAI format. Web search proxied through GPT when an OpenAI key is available.
+- **GitHubModelsProvider**: Wraps GitHub Models chat completions using a GitHub PAT with `models:read`. Web search is omitted unless an OpenAI key is also present for proxying.
 
 The `get_provider()` factory in `client.py` returns the right provider based on config.
 
@@ -76,7 +80,8 @@ Provider-agnostic iterative loop: call `provider.stream_response()` → collect 
 ### Client (`client.py`)
 Factory for providers:
 - **OpenAI**: Standard OpenAI API with `OPENAI_API_KEY`
-- **Anthropic: Anthropic Messages API with ANTHROPIC_API_KEY
+- **Anthropic**: Anthropic Messages API with `ANTHROPIC_API_KEY`
+- **GitHub Models**: GitHub Models chat completions with `GITHUB_MODELS_TOKEN` (or `GH_TOKEN` / `GITHUB_TOKEN`)
 
 ### Local GPU Executor (`local_gpu.py`)
 Replaces SLURM for single multi-GPU boxes. Same 5-method interface as `SlurmManager`:
@@ -104,7 +109,7 @@ Instructs the agent to work autonomously through structured phases. When an adap
 - Domain adapter abstracts time_series vs cuda_kernel vs nanogpt vs custom — prompts, metrics, and file structure all parameterized
 - ZDR mode: local history tracking, no server-side conversation storage
 - All shell commands run in workspace directory via `subprocess.run`
-- Default model: `gpt-5.2` (OpenAI) or `us.anthropic.claude-sonnet-4-20250514` (Anthropic)
+- Default model: `gpt-5.2` (OpenAI), `us.anthropic.claude-sonnet-4-20250514` (Anthropic), or `openai/gpt-5` (GitHub Models)
 - Python executable configurable via `ALPHALAB_PYTHON` env var or `python_executable` config field
 - Convergence direction: `maximize` domains track `> best`, `minimize` domains track `< best`
 

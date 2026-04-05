@@ -80,7 +80,7 @@ A **LocalCPUManager** runs tree-based and linear models on CPU in parallel with 
 
 ## LLM Provider Support
 
-Alpha Lab supports two LLM providers: **OpenAI** (default) and **Anthropic Claude**. Set the `provider` field in your config to switch.
+Alpha Lab supports three LLM providers: **OpenAI** (default), **Anthropic Claude**, and **GitHub Models**. Set the `provider` field in your config to switch.
 
 ### OpenAI (default)
 
@@ -129,7 +129,22 @@ GPT-4.1-mini + web_search_preview does the search
 Results returned to Claude as tool output
 ```
 
-**How the provider abstraction works:** All LLM calls go through a `Provider` protocol (`provider.py`). `OpenAIProvider` wraps the Responses API; `AnthropicProvider wraps the Anthropic Messages API. The agent loop, context manager, pipeline, and all other components are provider-agnostic — they call `provider.stream_response()`, `provider.complete()`, etc. without knowing which backend is running. Tool schemas are written in OpenAI format and the Anthropic provider translates them to Anthropic's tool format automatically.
+### GitHub Models
+
+Uses GitHub Models chat completions with a GitHub PAT that has `models:read` permission.
+
+```json
+{
+  "provider": "github_models",
+  "model": "openai/gpt-5"
+}
+```
+
+Set `GITHUB_MODELS_TOKEN` (or `GH_TOKEN` / `GITHUB_TOKEN`) to a PAT with `models:read`. Optionally set `GITHUB_MODELS_ORG` to attribute requests to an organization-enabled GitHub Models account.
+
+GitHub Models does not expose the OpenAI Responses API, so Alpha Lab uses a dedicated chat-completions provider for this backend. Native built-in web search is not available here. If `OPENAI_API_KEY` is also configured, Alpha Lab can still proxy the `web_search` tool through OpenAI; otherwise the GitHub Models provider simply omits web search from the tool list.
+
+**How the provider abstraction works:** All LLM calls go through a `Provider` protocol (`provider.py`). `OpenAIProvider` wraps the Responses API, `AnthropicProvider` wraps the Anthropic Messages API, and `GitHubModelsProvider` wraps GitHub Models chat completions. The agent loop, context manager, pipeline, and all other components are provider-agnostic — they call `provider.stream_response()`, `provider.complete()`, etc. without knowing which backend is running. Tool schemas are written in OpenAI format and the Anthropic/GitHub Models providers translate them to their backend-specific tool format as needed.
 
 ---
 
@@ -329,7 +344,7 @@ Every `report_interval` experiments (default 10), a worker generates a milestone
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `provider` | `"openai"` | `"openai"` or `"anthropic"` |
+| `provider` | `"openai"` | `"openai"`, `"anthropic"`, or `"github_models"` |
 | `model` | `"gpt-5.2"` | Model identifier (provider-specific) |
 | `reasoning_effort` | `"low"` | `"none"`, `"low"`, `"medium"`, `"high"` |
 | `domain` | `""` | Domain adapter: `""` or `"time_series"` (default), `"cuda_kernel"`, `"nanogpt"`, `"llm_speedrun"`, or free-text description |

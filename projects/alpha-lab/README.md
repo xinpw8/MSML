@@ -111,7 +111,8 @@ pip install torch  # CPU only
 cp .env.example .env
 # Edit .env — add your API key:
 #   OPENAI_API_KEY=sk-...        (for OpenAI)
-#   or ANTHROPIC_API_KEY       (for Claude)
+#   ANTHROPIC_API_KEY=...      (for Claude)
+#   GITHUB_MODELS_TOKEN=...    (GitHub PAT with models:read)
 source .env
 ```
 
@@ -129,6 +130,12 @@ python run.py --config data/demo_exchange_cpu_only.json --workspace ./workspace_
 ```bash
 python data/generate_synthetic.py
 python run.py --config data/demo_exchange_single_gpu.json --workspace ./workspace_demo
+```
+
+**Single GPU, GitHub-backed GPT** (persistent PAT-backed local testing):
+```bash
+python data/generate_synthetic.py
+python run.py --config data/demo_exchange_single_gpu_github_models.json --workspace ./workspace_demo_github
 ```
 
 **Multi-GPU** (4x GPUs in parallel — the full experience):
@@ -217,6 +224,24 @@ Change `provider` and `model` in any config:
 ```
 
 Requires ANTHROPIC_API_KEY in your `.env`.
+
+### Using GitHub Models for persistent local testing
+
+Use the dedicated provider and a GitHub PAT with `models:read` permission:
+
+```json
+{
+  "provider": "github_models",
+  "model": "openai/gpt-5",
+  "reasoning_effort": "low"
+}
+```
+
+Set `GITHUB_MODELS_TOKEN` in your `.env`. Optionally set `GITHUB_MODELS_ORG` to route usage through an organization-enabled GitHub Models account.
+
+For a ready-to-run local config, use `data/demo_exchange_single_gpu_github_models.json`.
+
+The public GitHub Models catalog currently exposes `openai/gpt-5` as the closest GPT-5 family model ID for this path. Built-in web search is not available on this backend; if `OPENAI_API_KEY` is also present, AlphaLab will use it only as an optional search proxy.
 
 ---
 

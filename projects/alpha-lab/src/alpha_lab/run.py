@@ -174,12 +174,7 @@ def run_main() -> None:
 
     config.data_path = config.resolve_data_path(Path(workspace).parent)
 
-    # Check for API key
     provider_name = config.provider
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key and provider_name == "openai":
-        logger.error("OPENAI_API_KEY environment variable not set")
-        sys.exit(1)
 
     logger.info(f"Task: {config.description}")
     logger.info(f"Data: {config.data_path}")
@@ -188,7 +183,11 @@ def run_main() -> None:
 
     # Create provider
     from alpha_lab.client import get_provider
-    provider = get_provider(provider_name, api_key=api_key)
+    try:
+        provider = get_provider(provider_name)
+    except ValueError as e:
+        logger.error(str(e))
+        sys.exit(1)
 
     # Phase 0: resolve or generate domain adapter
     from alpha_lab.phase0 import run_phase0

@@ -79,7 +79,7 @@ class TaskConfig:
     target: str = ""
     reasoning_effort: str = "low"
     model: str = "gpt-5.2"
-    provider: str = "openai"  # "openai" or "anthropic"
+    provider: str = "openai"  # "openai", "anthropic", or "github_models"
     domain: str = ""  # "time_series", "cuda_kernel", "nanogpt", or free-text for Phase 0
     pipeline: PipelineConfig = field(default_factory=PipelineConfig)
 
